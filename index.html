@@ -1269,7 +1269,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(s
 
 /* Neue Version erkennen: eigene Version mit version.json auf dem Server vergleichen.
    Die Version ändert sich nur, wenn sich die App wirklich geändert hat (nicht bei Daten-Updates). */
-const APP_VERSION="2325fc7886", APP_DATE="2026-11-27T15:40:54Z";
+const APP_VERSION="a62809e19a", APP_DATE="2026-12-03T18:58:51Z";
 async function serverVersion(){
   try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return null; return (await r.json()).v||null; }catch{ return null; }
 }
@@ -1597,10 +1597,16 @@ $("#typeList").addEventListener("change",e=>{const k=e.target.dataset.type;if(k)
 /* Nur Admins dürfen löschen */
 const canDelete = m => !!me && me.role==="admin";
 const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
+// iOS-Version aus der Browserkennung (z. B. "OS 18_3"); unbekannt = neu
+const appleNewLinks=(()=>{const m=navigator.userAgent.match(/OS (\d+)_(\d+)/); if(!m) return true; const v=+m[1]+(+m[2])/100; return v>=18.04;})();
 function navLinks(m){
   const ll=`${m.lat.toFixed(6)},${m.lng.toFixed(6)}`;
-  const google=`https://www.google.com/maps/dir/?api=1&destination=${ll}`;
-  const apple=`https://maps.apple.com/?daddr=${ll}&dirflg=d`;
+  const google=`https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving`;
+  // Seit iOS 18.4 gibt es neue Apple-Karten-Links. Die alte Form (?daddr=Koordinaten) wird dort
+  // nicht mehr zuverlässig verstanden und kann zu einem ganz anderen Ziel führen.
+  const apple=appleNewLinks
+    ? `https://maps.apple.com/directions?destination=${ll}&mode=driving`
+    : `https://maps.apple.com/?daddr=${ll}&dirflg=d`;
   const navIcon=`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z"/></svg>`;
   return isApple
     ? `<div class="navrow"><a class="btn primary navbtn" href="${apple}" target="_blank" rel="noopener">${navIcon}Apple Karten</a><a class="btn navbtn" href="${google}" target="_blank" rel="noopener">Google Maps</a></div>`
