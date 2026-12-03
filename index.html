@@ -126,6 +126,10 @@ button:focus-visible,.opt:focus-within{outline:2px solid var(--red);outline-offs
 .group h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
 
 /* Segment-Schalter */
+/* Flüssig-Modus: teure Effekte weglassen */
+.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.lite .sheet,.lite .fab,.lite .chip,.lite .maplibregl-popup-content,.lite .msgbanner{box-shadow:0 1px 4px rgba(0,0,0,.25)!important}
+.lite .mv-ud,.lite .mv-lr,.lite .mv-in,.lite .mv-rot{animation:none}
 .seg{display:flex;background:var(--grey-1);border-radius:10px;padding:3px;gap:3px}
 .seg label{flex:1;text-align:center;padding:8px 4px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;color:var(--ink-2);transition:background .2s,box-shadow .2s}
 .seg input{position:absolute;opacity:0;pointer-events:none}
@@ -650,6 +654,13 @@ button:focus-visible,.opt:focus-within{outline:2px solid var(--red);outline-offs
         <label><input type="radio" name="theme" value="dark" id="thDark">Dunkel</label>
         <label><input type="radio" name="theme" value="auto" id="thAuto">Automatisch</label>
       </div>
+      <p style="margin:14px 2px 6px;font-weight:700;font-size:13px;color:var(--muted)">Karte</p>
+      <div class="seg" id="perfSeg">
+        <label><input type="radio" name="perf" value="auto">Automatisch</label>
+        <label><input type="radio" name="perf" value="lite">Flüssig</label>
+        <label><input type="radio" name="perf" value="full">Scharf</label>
+      </div>
+      <p id="perfHint" style="margin:6px 2px 0;font-size:12.5px;color:var(--muted)"></p>
     </div>
 
     <div class="group"><h3>Benachrichtigungen</h3>
@@ -1065,13 +1076,27 @@ const ORM = [
   {key:"gauge",           label:"Spurweite",              color:"#814997"}
 ];
 const ormAttr = 'Bahndaten <a href="https://www.openrailwaymap.org" target="_blank">OpenRailwayMap</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+/* Leistung: Auf älteren oder schwächeren Handys (meist Android) wird die Karte mit weniger
+   Bildpunkten gezeichnet, ohne Überblendungen und mit kleineren Luftbild-Kacheln.
+   Das spart Rechenleistung und Speicher und macht Verschieben und Zoomen flüssiger. */
+const PERF_PREF=store.get("sa_perf","auto");
+const WEAK_DEVICE=(()=>{
+  const mem=navigator.deviceMemory, cores=navigator.hardwareConcurrency||8;
+  const av=(navigator.userAgent.match(/Android (\d+)/)||[])[1];
+  return (mem&&mem<=4)||cores<=4||(av&&+av<=9);
+})();
+const LITE=PERF_PREF==="lite"||(PERF_PREF==="auto"&&WEAK_DEVICE);
+if(LITE) document.documentElement.classList.add("lite");
+const MAP_RATIO=LITE?Math.min(window.devicePixelRatio||1,1.5):(window.devicePixelRatio||1);
+const FADE=LITE?0:250;
+
 const emptyFC = {type:"FeatureCollection",features:[]};
 
 /* Bayerisches Luftbild genau an der Landesgrenze abschneiden.
    Der Dienst liefert außerhalb von Bayern weiße Flächen, die sonst das weltweite Satellitenbild verdecken.
    Kacheln ganz in Bayern bleiben unverändert, ganz außerhalb werden gar nicht geladen,
    nur an der Grenze wird die Kachel entlang des Umrisses zugeschnitten. */
-const DOP_URL="https://geoservices.bayern.de/od/wms/dop/v1/dop20?service=WMS&request=GetMap&version=1.1.1&layers=by_dop20c&styles=&format=image/jpeg&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=512&height=512";
+const DOP_URL="https://geoservices.bayern.de/od/wms/dop/v1/dop20?service=WMS&request=GetMap&version=1.1.1&layers=by_dop20c&styles=&format=image/jpeg&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=512&height=512".replace("width=512&height=512",LITE?"width=256&height=256":"width=512&height=512");
 const MERC=20037508.342789244;
 function dopTileUrl(z,x,y){const w=2*MERC/2**z, minx=-MERC+x*w, maxy=MERC-y*w; return DOP_URL.replace("{bbox-epsg-3857}",`${minx},${maxy-w},${minx+w},${maxy}`);}
 let byRings=null, byEdges=null;
@@ -1144,8 +1169,8 @@ const map = new maplibregl.Map({
   container:"map",
   style:{version:8,glyphs:"https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",sprite:"https://tiles.openfreemap.org/sprites/ofm_f384/ofm",sources,layers:[
     {id:"osm",type:"raster",source:"osm",layout:{visibility:"none"}},
-    {id:"sat",type:"raster",source:"sat",paint:{"raster-fade-duration":200}},
-    {id:"dop",type:"raster",source:"dop",minzoom:11,paint:{"raster-fade-duration":250}},
+    {id:"sat",type:"raster",source:"sat",paint:{"raster-fade-duration":FADE}},
+    {id:"dop",type:"raster",source:"dop",minzoom:11,paint:{"raster-fade-duration":FADE}},
     {id:"labels",type:"raster",source:"labels",layout:{visibility:"none"}},
     {id:"hy-road",type:"line",source:"omt","source-layer":"transportation",minzoom:12,layout:{visibility:"none","line-cap":"round","line-join":"round"},
       filter:["in",["get","class"],["literal",["motorway","trunk","primary","secondary","tertiary","minor","service"]]],
@@ -1160,12 +1185,12 @@ const map = new maplibregl.Map({
       "text-size":["match",["get","class"],"city",17,"town",15,"village",13,"suburb",13,12],"text-max-width":8,"text-padding":4},
       filter:["in",["get","class"],["literal",["city","town","village","suburb","quarter","neighbourhood","hamlet"]]],
       paint:{"text-color":"#ffffff","text-halo-color":"rgba(0,0,0,.8)","text-halo-width":1.8}},
-    {id:"flur",type:"raster",source:"flur",minzoom:15,layout:{visibility:"none"},paint:{"raster-fade-duration":200,"raster-opacity":0.9}},
+    {id:"flur",type:"raster",source:"flur",minzoom:15,layout:{visibility:"none"},paint:{"raster-fade-duration":FADE,"raster-opacity":0.9}},
     {id:"bgel-fill",type:"fill",source:"omt","source-layer":"landuse",minzoom:11,filter:["==",["get","class"],"railway"],layout:{visibility:"none"},
       paint:{"fill-color":"#ec0016","fill-opacity":["interpolate",["linear"],["zoom"],11,0.22,17,0.14]}},
     {id:"bgel-line",type:"line",source:"omt","source-layer":"landuse",minzoom:12,filter:["==",["get","class"],"railway"],layout:{visibility:"none","line-join":"round"},
       paint:{"line-color":"#ec0016","line-width":["interpolate",["linear"],["zoom"],12,1,18,2.5],"line-dasharray":[3,2],"line-opacity":0.9}},
-    ...ORM.map(o=>({id:"orm-"+o.key,type:"raster",source:"orm-"+o.key,layout:{visibility:"none"},paint:{"raster-fade-duration":200}})),
+    ...ORM.map(o=>({id:"orm-"+o.key,type:"raster",source:"orm-"+o.key,layout:{visibility:"none"},paint:{"raster-fade-duration":FADE}})),
     {id:"lines-casing",type:"line",source:"lines",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffffff","line-width":["interpolate",["linear"],["zoom"],8,4,16,10],"line-opacity":.9}},
     {id:"lines",type:"line",source:"lines",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":["get","color"],"line-width":["interpolate",["linear"],["zoom"],8,2,16,6]}},
     {id:"lines-hit",type:"line",source:"lines",paint:{"line-color":"#000","line-width":22,"line-opacity":0}},
@@ -1211,7 +1236,8 @@ const map = new maplibregl.Map({
       paint:{"text-color":"#282d37","text-halo-color":"#ffffff","text-halo-width":1.8}}
   ]},
   center:view.center, zoom:view.zoom, bearing:view.bearing||0, pitch:view.pitch||0,
-  maxPitch:60, attributionControl:false, dragRotate:true, touchPitch:true
+  maxPitch:60, attributionControl:false, dragRotate:true, touchPitch:true,
+  pixelRatio:MAP_RATIO, fadeDuration:LITE?0:300, maxTileCacheSize:LITE?120:null
 });
 map.touchZoomRotate.enableRotation();
 map.addControl(new maplibregl.AttributionControl({compact:true}),"bottom-left");
@@ -1265,11 +1291,20 @@ document.querySelector(`input[name=theme][value="${themeNow}"]`).checked=true;
 applyTheme(themeNow);
 map.on("load",()=>applyTheme(store.get("sa_theme","light")));
 document.querySelectorAll("input[name=theme]").forEach(r=>r.onchange=e=>{store.set("sa_theme",e.target.value);applyTheme(e.target.value);});
+document.querySelector(`input[name=perf][value="${PERF_PREF}"]`).checked=true;
+$("#perfHint").textContent=PERF_PREF==="auto"
+  ?(WEAK_DEVICE?"Für dieses Handy ist „Flüssig“ eingestellt: etwas weniger scharf, dafür ruckelfreier.":"Dieses Handy ist schnell genug für volle Schärfe.")
+  :PERF_PREF==="lite"?"Etwas weniger scharf, dafür ruckelfreier. Gut für ältere Handys.":"Volle Schärfe. Kann auf älteren Handys ruckeln.";
+document.querySelectorAll("input[name=perf]").forEach(r=>r.onchange=e=>{
+  store.set("sa_perf",e.target.value);
+  $("#perfHint").innerHTML='Wird nach dem Neuladen aktiv. <a href="#" id="perfReload" style="font-weight:700;color:var(--red)">Jetzt neu laden</a>';
+  $("#perfReload").onclick=ev=>{ev.preventDefault();location.reload();};
+});
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(store.get("sa_theme","light")==="auto")applyTheme("auto");});
 
 /* Neue Version erkennen: eigene Version mit version.json auf dem Server vergleichen.
    Die Version ändert sich nur, wenn sich die App wirklich geändert hat (nicht bei Daten-Updates). */
-const APP_VERSION="a62809e19a", APP_DATE="2026-12-03T18:58:51Z";
+const APP_VERSION="f395ad9286", APP_DATE="2026-12-03T22:37:44Z";
 async function serverVersion(){
   try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return null; return (await r.json()).v||null; }catch{ return null; }
 }
@@ -2557,7 +2592,7 @@ function setDopMax(n){
   const vis=map.getLayoutProperty("dop","visibility");
   map.removeLayer("dop"); map.removeSource("dop");
   map.addSource("dop",{...sources.dop,maxzoom:n});
-  map.addLayer({id:"dop",type:"raster",source:"dop",minzoom:11,layout:{visibility:vis||"visible"},paint:{"raster-fade-duration":250}},"labels");
+  map.addLayer({id:"dop",type:"raster",source:"dop",minzoom:11,layout:{visibility:vis||"visible"},paint:{"raster-fade-duration":FADE}},"labels");
 }
 map.on("load",()=>{ if(!navigator.onLine) setOffline(true,store.get("sa_cache_data",{}).at); });
 
