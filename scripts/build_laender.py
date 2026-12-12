@@ -23,4 +23,6 @@ for rel in fetch()["elements"]:
     rs.sort(key=len,reverse=True); out[code]=rs
     print(code,[len(r) for r in rs][:6])
 if len(out)<16: sys.exit(f"nur {len(out)} Länder")
+out.pop("BY",None)
+out={k:[[[round(x,4),round(y,4)] for x,y in r] for r in rs] for k,rs in out.items()}
 json.dump(out,open("data/laender.json","w"),separators=(",",":"))

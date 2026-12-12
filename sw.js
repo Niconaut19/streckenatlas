@@ -11,7 +11,7 @@ const SHELL_URLS = [
   "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"
 ];
-const DATA_URLS = ["./data/strecken-bayern.geojson", "./data/punkte-bayern.geojson", "./data/km-bayern.geojson", "./data/bayern-grenze.json"];
+const DATA_URLS = ["./data/strecken-bayern.geojson", "./data/punkte-bayern.geojson", "./data/km-bayern.geojson", "./data/bayern-grenze.json", "./data/laender.json"];
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
@@ -51,6 +51,15 @@ function tileKey(url) {
     if (layer === "by_dop20c") return `https://tilecache.streckenatlas/dop/${z}/${x}/${y}`;
     if (!layer) return null;
     return `https://tilecache.streckenatlas/wms/${encodeURIComponent(layer)}/${z}/${x}/${y}`;
+  }
+  // Luftbilder der anderen Bundesländer (WMS mit Ausschnitt): ebenfalls fester Schlüssel z/x/y
+  const sp = new URLSearchParams([...u.searchParams].map(([k, v]) => [k.toLowerCase(), v]));
+  if (sp.get("request") === "GetMap" && sp.get("srs") === "EPSG:3857" && sp.get("bbox") && sp.get("layers")) {
+    const bb = sp.get("bbox").split(",").map(Number);
+    if (bb.length !== 4 || bb.some(isNaN)) return null;
+    const w = bb[2] - bb[0], z = Math.round(Math.log2(2 * R / w));
+    const x = Math.round((bb[0] + R) / w), y = Math.round((R - bb[3]) / w);
+    return `https://tilecache.streckenatlas/land/${u.hostname}/${encodeURIComponent(sp.get("layers"))}/${z}/${x}/${y}`;
   }
   if (u.hostname === "tiles.openfreemap.org" && /\.pbf$/.test(u.pathname)) {
     const m = u.pathname.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
