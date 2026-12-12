@@ -37,14 +37,15 @@ def rings(ways):
         if ring[0] == ring[-1] and len(ring) > 3: out.append(ring)
     return out
 
-rel = next(e for e in fetch()["elements"] if e["type"] == "relation")
-outer = [m["geometry"] for m in rel["members"] if m["type"] == "way" and m.get("role") == "outer" and m.get("geometry")]
-res = []
-for r in rings(outer):
-    s = simplify([list(p) for p in r], 40.0)
-    if len(s) >= 4: res.append([[round(x, 5), round(y, 5)] for x, y in s])
-res.sort(key=len, reverse=True)
-print("Ringe:", [len(r) for r in res])
-if not res or len(res[0]) < 300: sys.exit("Umriss unvollständig")
-with open("data/bayern-grenze.json", "w") as f:
-    json.dump(res, f, separators=(",", ":"))
+if __name__ == "__main__":
+    rel = next(e for e in fetch()["elements"] if e["type"] == "relation")
+    outer = [m["geometry"] for m in rel["members"] if m["type"] == "way" and m.get("role") == "outer" and m.get("geometry")]
+    res = []
+    for r in rings(outer):
+        s = simplify([list(p) for p in r], 40.0)
+        if len(s) >= 4: res.append([[round(x, 5), round(y, 5)] for x, y in s])
+    res.sort(key=len, reverse=True)
+    print("Ringe:", [len(r) for r in res])
+    if not res or len(res[0]) < 300: sys.exit("Umriss unvollständig")
+    with open("data/bayern-grenze.json", "w") as f:
+        json.dump(res, f, separators=(",", ":"))
